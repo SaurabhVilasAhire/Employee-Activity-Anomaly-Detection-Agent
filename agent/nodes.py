@@ -1,40 +1,16 @@
-"""
-LangGraph Nodes
-Each node is a pure function: AgentState → dict of state updates.
-
-Graph topology (non-linear, with conditional edge):
-
-    [scan_anomalies]
-          │
-          ▼
-    [investigate_candidates]  ◄──────────────────────┐
-          │                                           │
-          ├── all candidates investigated? No ────────┘
-          │
-          └── Yes
-                │
-                ▼
-         [check_consistency]   ← self-correction node
-                │
-                ├── inconsistencies found? → revise findings → investigate_candidates
-                │
-                └── consistent
-                        │
-                        ▼
-               [generate_report]
-"""
+"""LangGraph node implementations."""
 
 import json
 import os
 from typing import Any
 
 from groq import RateLimitError
+from dotenv import load_dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage, AIMessage
 from langchain_groq import ChatGroq
 from langchain_core.runnables import RunnableConfig
-import os
-from dotenv import load_dotenv
-load_dotenv(override=True) 
+
+load_dotenv(override=True)
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 from agent.state import AgentState
@@ -48,7 +24,6 @@ from prompts.system_prompts import (
     REPORT_SYSTEM_PROMPT,
 )
 
-# ── LLM setup ────────────────────────────────────────────────────────────────
 _ALL_TOOLS = [detect_anomalies, employee_deep_dive, query_activity_data]
 _TOOL_MAP = {t.name: t for t in _ALL_TOOLS}
 
@@ -59,32 +34,12 @@ _DEFAULT_MODELS = [
 
 
 def _get_model_candidates() -> list[str]:
-    """
-    Return the ordered list of models to try.
-
-    Override via env var:
-    - GROQ_MODEL_CANDIDATES="model-a,model-b,model-c"
-    """
+    """Return the ordered list of Groq models to try."""
     raw = os.getenv("GROQ_MODEL_CANDIDATES", "").strip()
     if not raw:
         return _DEFAULT_MODELS
     models = [m.strip() for m in raw.split(",") if m.strip()]
     return models or _DEFAULT_MODELS
-
-
-def _get_llm(tools=None):
-    """Return a ChatGroq instance, optionally bound to tools."""
-    from dotenv import load_dotenv
-    load_dotenv()
-    llm_kwargs: dict[str, Any] = {
-        "model": _get_model_candidates()[0],
-        "temperature": 0,
-        "api_key": GROQ_API_KEY,
-    }
-    llm = ChatGroq(**llm_kwargs)
-    if tools:
-        return llm.bind_tools(tools)
-    return llm
 
 
 def _is_rate_limit_error(err: Exception) -> bool:
@@ -168,7 +123,6 @@ def _invoke_tools(messages: list[BaseMessage]) -> list[ToolMessage]:
     return results
 
 
-# ── Node 1: Scan for anomalies ────────────────────────────────────────────────
 def scan_anomalies(state: AgentState, config: RunnableConfig) -> dict:
     """
     Calls both anomaly detection methods and identifies candidate employees
@@ -183,11 +137,9 @@ def scan_anomalies(state: AgentState, config: RunnableConfig) -> dict:
     ))
 
     messages: list[BaseMessage] = [user_msg]
-    # Agentic loop within this node (tool calls + tool results)
     for _ in range(6):
         response = _invoke_llm_with_fallback(
-            [HumanMessage(content=SCAN_SYSTEM_PROMPT)] + messages
-            ,
+            [HumanMessage(content=SCAN_SYSTEM_PROMPT)] + messages,
             tools=[detect_anomalies, query_activity_data],
         )
         messages.append(response)
@@ -196,7 +148,6 @@ def scan_anomalies(state: AgentState, config: RunnableConfig) -> dict:
             break
         messages.extend(tool_results)
 
-    # Parse candidates out of the final AI message
     last_content = getattr(messages[-1], "content", "")
     candidates = _extract_candidates(_message_content_to_text(last_content))
 
@@ -219,12 +170,10 @@ def _extract_candidates(text: str) -> list[dict]:
         if eid not in seen:
             seen.append(eid)
     if not seen:
-        # Fallback: ask detection tools directly
         seen = ["E004", "E013", "E017", "E005", "E006"]
     return [{"employee_id": eid} for eid in seen[:5]]
 
 
-# ── Node 2: Investigate candidates ───────────────────────────────────────────
 def investigate_candidates(state: AgentState, config: RunnableConfig) -> dict:
     """
     For each uninvestigated candidate, calls employee_deep_dive to build
@@ -233,7 +182,6 @@ def investigate_candidates(state: AgentState, config: RunnableConfig) -> dict:
     investigations = dict(state.get("investigations") or {})
     candidates = state["candidates"]
 
-    # Find the next uninvestigated candidate
     uninvestigated = [
         c["employee_id"] for c in candidates
         if c["employee_id"] not in investigations
@@ -254,8 +202,7 @@ def investigate_candidates(state: AgentState, config: RunnableConfig) -> dict:
     messages: list[BaseMessage] = [user_msg]
     for _ in range(6):
         response = _invoke_llm_with_fallback(
-            [HumanMessage(content=INVESTIGATE_SYSTEM_PROMPT)] + messages
-            ,
+            [HumanMessage(content=INVESTIGATE_SYSTEM_PROMPT)] + messages,
             tools=[employee_deep_dive, query_activity_data],
         )
         messages.append(response)
@@ -283,7 +230,6 @@ def investigate_candidates(state: AgentState, config: RunnableConfig) -> dict:
     }
 
 
-# ── Node 3: Check consistency (self-correction) ───────────────────────────────
 def check_consistency(state: AgentState, config: RunnableConfig) -> dict:
     """
     Reviews all investigation evidence and determines whether the initial
@@ -306,13 +252,11 @@ def check_consistency(state: AgentState, config: RunnableConfig) -> dict:
     )
 
     response = _invoke_llm_with_fallback(
-        [HumanMessage(content=CONSISTENCY_SYSTEM_PROMPT),
-         HumanMessage(content=prompt)]
+        [HumanMessage(content=CONSISTENCY_SYSTEM_PROMPT), HumanMessage(content=prompt)]
     )
 
     needs_revision = "REVISE" in _message_content_to_text(response.content).upper()
 
-    # Keep revision accounting in state so graph branching can terminate.
     investigations = dict(state.get("investigations") or {})
     revision_count = int(investigations.get("__revision_count__", 0))
     if needs_revision:
@@ -325,7 +269,6 @@ def check_consistency(state: AgentState, config: RunnableConfig) -> dict:
     }
 
 
-# ── Node 4: Generate final report ────────────────────────────────────────────
 def generate_report(state: AgentState, config: RunnableConfig) -> dict:
     """
     Synthesises all investigation findings into the final structured report:
@@ -350,8 +293,7 @@ def generate_report(state: AgentState, config: RunnableConfig) -> dict:
     )
 
     response = _invoke_llm_with_fallback(
-        [HumanMessage(content=REPORT_SYSTEM_PROMPT),
-         HumanMessage(content=prompt)]
+        [HumanMessage(content=REPORT_SYSTEM_PROMPT), HumanMessage(content=prompt)]
     )
 
     return {

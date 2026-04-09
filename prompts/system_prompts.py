@@ -1,9 +1,3 @@
-"""
-System Prompts
-All LLM instructions live here — not scattered as f-strings through nodes.py.
-This makes it easy to tune prompts independently of graph logic.
-"""
-
 SCAN_SYSTEM_PROMPT = """
 You are a security analyst AI specialising in insider-threat detection.
 Your job in this step is to identify the most anomalous employees in an

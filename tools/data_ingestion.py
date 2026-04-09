@@ -1,16 +1,9 @@
-"""
-Tool 1: Data Ingestion
-Allows the agent to query the CSV by employee, date range, or metric.
-The full CSV is NEVER passed to the LLM — only structured query results.
-"""
-
 import pandas as pd
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 from typing import Optional
 import json
 
-# Load once at module level — not inside the tool call
 _DATA_PATH = "data/employee_activity_logs.csv"
 _df: Optional[pd.DataFrame] = None
 
@@ -69,7 +62,6 @@ def query_activity_data(
     """
     df = _get_df().copy()
 
-    # Apply filters
     if employee_id:
         df = df[df["employee_id"] == employee_id.upper()]
         if df.empty:
@@ -83,7 +75,6 @@ def query_activity_data(
     if df.empty:
         return json.dumps({"error": "No records match the given filters."})
 
-    # Return metric summary instead of raw rows if requested
     if metric and metric in df.columns:
         summary = df.groupby("employee_id")[metric].agg(["mean", "max", "min", "std", "sum"]).round(3)
         summary = summary.sort_values("max", ascending=False)
@@ -92,7 +83,6 @@ def query_activity_data(
             "by_employee": summary.reset_index().to_dict(orient="records")
         }, default=str)
 
-    # Return limited raw rows
     df["date"] = df["date"].dt.strftime("%Y-%m-%d")
     result = df.head(limit).to_dict(orient="records")
     return json.dumps({

@@ -1,15 +1,4 @@
-"""
-Tool 3: Employee Deep-Dive
-Given an employee ID, returns:
-  - Overall activity summary
-  - Week-over-week trend (hours, files, emails)
-  - Top outlier days with specific metric evidence
-  - Behavioural flags (after-hours, VPN, app patterns)
-The agent calls this AFTER initial anomaly scanning to build its full case.
-"""
-
 import json
-import numpy as np
 import pandas as pd
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
@@ -53,10 +42,8 @@ def employee_deep_dive(employee_id: str, outlier_top_n: int = 5) -> str:
     if emp.empty:
         return json.dumps({"error": f"No data found for employee {employee_id}."})
 
-    # Population baseline for comparison
     pop = df[df["employee_id"] != employee_id.upper()]
 
-    # ── Overall summary ──────────────────────────────────────────────────────
     summary = {
         "employee_id": employee_id.upper(),
         "department": emp["department"].iloc[0],
@@ -84,7 +71,6 @@ def employee_deep_dive(employee_id: str, outlier_top_n: int = 5) -> str:
         ),
     }
 
-    # ── Week-over-week trend ─────────────────────────────────────────────────
     weekly = emp.groupby("week").agg(
         avg_hours=("hours_worked", "mean"),
         avg_files=("files_accessed", "mean"),
@@ -95,7 +81,6 @@ def employee_deep_dive(employee_id: str, outlier_top_n: int = 5) -> str:
 
     wow = weekly.to_dict(orient="records")
 
-    # Compute delta vs previous week for key metrics
     for i in range(1, len(wow)):
         wow[i]["files_delta_vs_prev_week"] = round(
             wow[i]["avg_files"] - wow[i - 1]["avg_files"], 2
@@ -104,11 +89,9 @@ def employee_deep_dive(employee_id: str, outlier_top_n: int = 5) -> str:
             wow[i]["avg_emails"] - wow[i - 1]["avg_emails"], 2
         )
 
-    # ── Outlier days ─────────────────────────────────────────────────────────
     metrics = ["files_accessed", "emails_sent", "hours_worked"]
     emp_copy = emp.copy()
 
-    # Composite outlier score: z-score sum across key metrics
     for m in metrics:
         mu, sigma = pop[m].mean(), pop[m].std()
         emp_copy[f"{m}_z"] = (emp_copy[m] - mu) / (sigma if sigma > 0 else 1)
@@ -133,7 +116,6 @@ def employee_deep_dive(employee_id: str, outlier_top_n: int = 5) -> str:
             "outlier_score": round(float(row["outlier_score"]), 3),
         })
 
-    # ── App usage analysis ───────────────────────────────────────────────────
     all_apps = []
     for apps in emp["apps_used"].dropna():
         all_apps.extend([a.strip() for a in apps.split(",")])
@@ -141,7 +123,6 @@ def employee_deep_dive(employee_id: str, outlier_top_n: int = 5) -> str:
     from collections import Counter
     app_counts = Counter(all_apps).most_common(10)
 
-    # Flag unusual apps for department
     dept_employees = df[(df["department"] == emp["department"].iloc[0]) &
                         (df["employee_id"] != employee_id.upper())]
     dept_apps = []

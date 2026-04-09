@@ -1,13 +1,4 @@
-"""
-Tool 2: Anomaly Detection
-Implements two independent detection strategies:
-  1. Z-score per metric (statistical baseline deviation)
-  2. Isolation Forest (unsupervised multivariate anomaly)
-The agent decides which to call and combines evidence from both.
-"""
-
 import json
-import numpy as np
 import pandas as pd
 from typing import Literal
 from sklearn.ensemble import IsolationForest
@@ -16,8 +7,6 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 _DATA_PATH = "data/employee_activity_logs.csv"
-_NUMERIC_COLS = ["hours_worked", "files_accessed", "emails_sent"]
-_BOOL_COLS = ["vpn_used", "after_hours_activity"]
 
 _df_cache: dict = {}
 
@@ -127,10 +116,10 @@ def detect_anomalies(
         clf = IsolationForest(n_estimators=200, contamination=0.15, random_state=42)
         clf.fit(X_scaled)
 
-        scores = clf.decision_function(X_scaled)  # lower = more anomalous
+        scores = clf.decision_function(X_scaled)
         agg = agg.copy()
         agg["if_score"] = scores
-        agg["is_outlier"] = clf.predict(X_scaled)  # -1 = outlier
+        agg["is_outlier"] = clf.predict(X_scaled)
 
         outliers = agg[agg["is_outlier"] == -1].sort_values("if_score")
         top = outliers.head(top_n)

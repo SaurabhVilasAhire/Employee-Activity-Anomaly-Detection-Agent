@@ -1,11 +1,4 @@
-"""
-main.py — Entry point for the Employee Activity Anomaly Detection Agent
-
-Run with:
-    python main.py
-
-Outputs the final structured report to stdout and saves it to report.md.
-"""
+"""Entry point for running the anomaly detection agent."""
 
 import json
 import os
@@ -17,11 +10,11 @@ load_dotenv()
 
 
 def run_agent() -> str:
-    """Build and invoke the LangGraph agent. Returns the final report string."""
+    """Build and run the LangGraph agent."""
 
     if not os.getenv("GROQ_API_KEY"):
         raise EnvironmentError(
-            "GROQ_API_KEY not set. Copy .env.example to .env and add your key."
+            "GROQ_API_KEY not set. Create a .env file and add your key."
         )
 
     print("=" * 70)
@@ -53,13 +46,11 @@ def run_agent() -> str:
     print(report)
     print("=" * 70)
 
-    # Persist report
     with open("report.md", "w") as f:
         f.write("# Employee Activity Anomaly Detection Report\n\n")
         f.write(report)
     print("\n[4/4] Report saved to report.md")
 
-    # Persist investigation state for resumability (bonus: memory)
     state_snapshot = {
         "candidates": final_state.get("candidates", []),
         "investigations": {
