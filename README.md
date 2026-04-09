@@ -87,10 +87,10 @@ flowchart TD
 	START([Start]) --> scan_anomalies
 	scan_anomalies --> investigate_candidates
 
-	investigate_candidates -->|keep_investigating\n(uninvestigated candidates AND investigation_count < 5)| investigate_candidates
+	investigate_candidates -->|keep investigating while uninvestigated remain and count is below 5| investigate_candidates
 	investigate_candidates -->|check_consistency| check_consistency
 
-	check_consistency -->|revise\n(needs_revision AND revision_count < 1)| investigate_candidates
+	check_consistency -->|revise when needs_revision is true and revision_count is below 1| investigate_candidates
 	check_consistency -->|generate_report| generate_report
 
 	generate_report --> END([END])
